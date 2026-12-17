@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/alarm_service.dart';
+import '../core/app_persistence.dart';
 import '../core/foreground_service.dart';
 import '../core/countdown_controller.dart';
 import '../core/notification_service.dart';
@@ -26,14 +27,17 @@ class _SimpleTimerScreenState extends State<SimpleTimerScreen>
     WidgetsBinding.instance.addObserver(this);
     _controller = CountdownController(onFinished: _handleFinished)
       ..configure(_selectedDuration);
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _loadFromPersistence());
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    // Al salir de la pantalla, si había una cuenta regresiva, la apagamos.
-    NotificationService.instance.cancelAlarm();
-    AppForegroundService.instance.stop();
+    // No cancelamos la notificación ni el servicio: si la app se cierra
+    // (por ejemplo swipe en recientes), el AlarmManager debe seguir
+    // programado para disparar la alarma. Se cancelan desde
+    // _reset/_pause o al terminar el timer.
     _controller.dispose();
     super.dispose();
   }
@@ -44,6 +48,77 @@ class _SimpleTimerScreenState extends State<SimpleTimerScreen>
       // Si el sistema suspendió el ticker, esto cierra el timer al instante.
       _controller.syncNow();
     }
+  }
+
+  // ── Persistencia ──────────────────────────────────────────────────────
+
+  Future<void> _loadFromPersistence() async {
+    final PersistedTimerState? state =
+        AppPersistence.instance.loadActiveTimer();
+    if (state == null || state.kind != 'simple') return;
+
+    _selectedDuration = state.currentStep;
+
+    if (state.isExpired) {
+      _controller.restore(
+        total: state.currentStep,
+        remaining: Duration.zero,
+        silent: true,
+      );
+      _showFinishedDialog();
+      return;
+    }
+
+    if (state.pausedRemaining != null) {
+      _controller.restore(
+        total: state.currentStep,
+        remaining: state.pausedRemaining!,
+        paused: true,
+      );
+      return;
+    }
+
+    if (state.deadline != null) {
+      final Duration remaining =
+          state.deadline!.difference(DateTime.now());
+      if (remaining > Duration.zero) {
+        _controller.restore(
+          total: state.currentStep,
+          remaining: remaining,
+          running: true,
+        );
+        // Re-arrancamos servicio por si fue matado junto con el proceso.
+        await AppForegroundService.instance.start(
+          title: 'Temporizador activo',
+          text:
+              'Restante: ${formatDuration(_controller.displayRemaining)}',
+        );
+      } else {
+        _controller.restore(
+          total: state.currentStep,
+          remaining: Duration.zero,
+          silent: true,
+        );
+        _showFinishedDialog();
+      }
+    }
+  }
+
+  Future<void> _persistActive() async {
+    if (!_controller.isRunning && !_controller.isPaused) {
+      await AppPersistence.instance.clearActiveTimer();
+      return;
+    }
+    await AppPersistence.instance.saveActiveTimer(
+      PersistedTimerState(
+        kind: 'simple',
+        steps: <Duration>[_controller.total],
+        index: 0,
+        deadline: _controller.isRunning ? _controller.deadline : null,
+        pausedRemaining:
+            _controller.isPaused ? _controller.remaining : null,
+      ),
+    );
   }
 
   // ── Lógica ────────────────────────────────────────────────────────────
@@ -99,10 +174,12 @@ class _SimpleTimerScreenState extends State<SimpleTimerScreen>
     await AlarmService.instance.stop();
     await AppForegroundService.instance.stop();
     if (mounted) _controller.reset();
+    await AppPersistence.instance.clearActiveTimer();
   }
 
   Future<void> _start() async {
     _controller.start();
+    await _persistActive();
     final DateTime? deadline = _controller.deadline;
     if (deadline != null) {
       await NotificationService.instance.scheduleAlarm(
@@ -116,13 +193,17 @@ class _SimpleTimerScreenState extends State<SimpleTimerScreen>
       text: 'Restante: ${formatDuration(_controller.displayRemaining)}',
     );
   }
+
   Future<void> _pause() async {
     _controller.pause();
+    await _persistActive();
     await NotificationService.instance.cancelAlarm();
     await AppForegroundService.instance.stop();
   }
+
   Future<void> _reset() async {
     _controller.reset();
+    await AppPersistence.instance.clearActiveTimer();
     await NotificationService.instance.cancelAlarm();
     await AppForegroundService.instance.stop();
   }

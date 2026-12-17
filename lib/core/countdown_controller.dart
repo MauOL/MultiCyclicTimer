@@ -90,6 +90,44 @@ class CountdownController extends ChangeNotifier {
     _tick();
   }
 
+  /// Rehidrata el controller a partir de un estado persistido.
+  /// - [running]: arranca con `remaining` como tiempo restante.
+  /// - [paused]: queda pausado con `remaining`.
+  /// - [silent]: si `remaining <= 0`, marca finalizado sin invocar onFinished
+  ///   (evita sonar la alarma de nuevo; la notificación ya sonó antes).
+  void restore({
+    required Duration total,
+    required Duration remaining,
+    bool running = false,
+    bool paused = false,
+    bool silent = false,
+  }) {
+    _stopTicker();
+    _total = total;
+    _deadline = null;
+    _lastAnnouncedSecond = ceilToSecond(remaining).inSeconds;
+    if (running && remaining > Duration.zero) {
+      _remaining = remaining;
+      _deadline = DateTime.now().add(remaining);
+      _status = TimerStatus.running;
+      _startTicker();
+      notifyListeners();
+    } else if (paused) {
+      _remaining = remaining;
+      _status = TimerStatus.paused;
+      notifyListeners();
+    } else if (remaining <= Duration.zero) {
+      _remaining = Duration.zero;
+      _status = TimerStatus.finished;
+      notifyListeners();
+      if (!silent) onFinished?.call();
+    } else {
+      _remaining = remaining;
+      _status = TimerStatus.idle;
+      notifyListeners();
+    }
+  }
+
   Duration _safeRemaining() {
     final DateTime? deadline = _deadline;
     if (deadline == null) return _remaining;

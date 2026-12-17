@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/alarm_service.dart';
+import '../core/app_persistence.dart';
 import '../core/foreground_service.dart';
 import '../core/time_format.dart';
 import '../core/notification_service.dart';
@@ -35,8 +36,10 @@ class _ChainRunScreenState extends State<ChainRunScreen>
     _chain.removeListener(_onChainChanged);
     _chain.dispose();
     AlarmService.instance.stop();
-    NotificationService.instance.cancelAlarm();
-    AppForegroundService.instance.stop();
+    // No cancelamos la notificación en dispose: si la app fue matada,
+    // el AlarmManager sigue disparando. Si el usuario abandonó la cadena
+    // desde la UI, cleanupChain() del botón atrás ya limpió.
+    AppPersistence.instance.clearActiveTimer();
     super.dispose();
   }
 
@@ -58,6 +61,7 @@ class _ChainRunScreenState extends State<ChainRunScreen>
   }
   Future<void> _startCurrentStep() async {
     _chain.start();
+    await _persistActiveChain();
     await _scheduleCurrentStep();
     await AppForegroundService.instance.start(
       title: 'Cadena activa',
@@ -66,13 +70,38 @@ class _ChainRunScreenState extends State<ChainRunScreen>
   }
   Future<void> _pauseStep() async {
     _chain.pause();
+    await _persistPausedStep();
     await NotificationService.instance.cancelAlarm();
     await AppForegroundService.instance.stop();
   }
+
   Future<void> _resetStep() async {
     _chain.resetStep();
+    await AppPersistence.instance.clearActiveTimer();
     await NotificationService.instance.cancelAlarm();
     await AppForegroundService.instance.stop();
+  }
+
+  Future<void> _persistActiveChain() async {
+    await AppPersistence.instance.saveActiveTimer(
+      PersistedTimerState(
+        kind: 'chain',
+        steps: _chain.steps,
+        index: _chain.index,
+        deadline: _chain.step.deadline,
+      ),
+    );
+  }
+
+  Future<void> _persistPausedStep() async {
+    await AppPersistence.instance.saveActiveTimer(
+      PersistedTimerState(
+        kind: 'chain',
+        steps: _chain.steps,
+        index: _chain.index,
+        pausedRemaining: _chain.step.remaining,
+      ),
+    );
   }
 
   // ── Lógica ────────────────────────────────────────────────────────────
@@ -141,9 +170,12 @@ class _ChainRunScreenState extends State<ChainRunScreen>
     await NotificationService.instance.cancelAlarm();
     _chain.acknowledge();
     if (_chain.completed) {
+      await AppPersistence.instance.clearActiveTimer();
       await AppForegroundService.instance.stop();
       return;
     }
+
+    await _persistActiveChain();
     // El paso siguiente ya está configurado y arrancado dentro de
     // `acknowledge()`. Programamos su notificación y refrescamos el texto.
     await _scheduleCurrentStep();

@@ -1,11 +1,56 @@
 import 'package:flutter/material.dart';
+import '../core/app_persistence.dart';
 import '../core/time_format.dart';
 import '../state/chain_store.dart';
 import '../widgets/duration_picker_sheet.dart';
 import 'chain_run_screen.dart';
 
-class ChainEditorScreen extends StatelessWidget {
+class ChainEditorScreen extends StatefulWidget {
   const ChainEditorScreen({super.key});
+
+  @override
+  State<ChainEditorScreen> createState() => _ChainEditorScreenState();
+}
+
+class _ChainEditorScreenState extends State<ChainEditorScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _checkMissedChain());
+  }
+  
+  Future<void> _checkMissedChain() async {
+    final PersistedTimerState? state =
+        AppPersistence.instance.loadActiveTimer();
+    if (state == null || state.kind != 'chain') return;
+    if (!state.isExpired) return;
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) {
+        return AlertDialog(
+          icon: Icon(
+            Icons.link_off_rounded,
+            size: 36,
+            color: Theme.of(ctx).colorScheme.primary,
+          ),
+          title: const Text('Cadena terminada'),
+          content: Text(
+            'El paso ${state.index + 1} de ${state.steps.length} '
+            'terminó mientras la app estaba cerrada.',
+          ),
+          actions: <Widget>[
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Entendido'),
+            ),
+          ],
+        );
+      },
+    );
+    await AppPersistence.instance.clearActiveTimer();
+  }
 
   Future<void> _addStep(BuildContext context) async {
     final Duration? duration = await showDurationPickerSheet(
