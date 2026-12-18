@@ -8,7 +8,9 @@ class ChainController extends ChangeNotifier {
   ChainController({required List<Duration> steps})
       : _steps = List<Duration>.unmodifiable(steps) {
     _step = CountdownController(onFinished: _handleStepFinished);
-    _step.configure(_steps.first);
+    if (_steps.isNotEmpty) {
+      _step.configure(_steps.first);
+    }
   }
 
   final List<Duration> _steps;

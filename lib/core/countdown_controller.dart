@@ -158,6 +158,7 @@ class CountdownController extends ChangeNotifier {
     if (diff <= Duration.zero) {
       _stopTicker();
       _remaining = Duration.zero;
+      _deadline = null; // evita re-disparar onFinished en syncNow()
       _status = TimerStatus.finished;
       notifyListeners();
       onFinished?.call();

@@ -68,8 +68,10 @@ class AppPersistence {
 
   static final AppPersistence instance = AppPersistence._();
 
-  static const String _kChainSteps = 'chain_steps';
+  static const String _kChainSteps  = 'chain_steps';
   static const String _kActiveTimer = 'active_timer';
+  static const String _kThemeSeed   = 'theme_seed_key';
+  static const String _kThemeDark   = 'theme_dark';
 
   late SharedPreferences _prefs;
 
@@ -117,4 +119,15 @@ class AppPersistence {
   Future<void> clearActiveTimer() async {
     await _prefs.remove(_kActiveTimer);
   }
+
+  // ── Tema ──────────────────────────────────────────────────────────────
+  String? loadThemeSeedKey() => _prefs.getString(_kThemeSeed);
+
+  Future<void> saveThemeSeedKey(String key) =>
+      _prefs.setString(_kThemeSeed, key);
+
+  bool? loadThemeDark() => _prefs.getBool(_kThemeDark);
+  
+  Future<void> saveThemeDark(bool value) =>
+      _prefs.setBool(_kThemeDark, value);
 }

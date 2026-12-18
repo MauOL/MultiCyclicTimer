@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'core/app_theme.dart';
 import 'core/notification_service.dart';
 import 'screens/home_screen.dart';
+import 'state/theme_store.dart';
 
 class MyApp extends StatefulWidget {
   const MyApp({super.key});
@@ -34,11 +35,19 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Multi Cyclic Timer',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.dark(),
-      home: const HomeScreen(),
-    );
+    return ListenableBuilder(
+      listenable: ThemeStore.instance,
+      builder: (BuildContext context, Widget? _) {
+        return MaterialApp(
+          title: 'Multi Cyclic Timer',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.build(
+            seedColor: ThemeStore.instance.seed,
+            dark: ThemeStore.instance.isDark,
+          ),
+          home: const HomeScreen(),
+        );
+      },
+     );
   }
 }

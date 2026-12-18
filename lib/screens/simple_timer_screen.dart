@@ -7,6 +7,7 @@ import '../core/notification_service.dart';
 import '../core/time_format.dart';
 import '../widgets/circular_time_display.dart';
 import '../widgets/duration_picker_sheet.dart';
+import '../widgets/theme_picker_sheet.dart';
 
 class SimpleTimerScreen extends StatefulWidget {
   const SimpleTimerScreen({super.key});
@@ -125,15 +126,16 @@ class _SimpleTimerScreenState extends State<SimpleTimerScreen>
 
   void _handleFinished() {
     if (!mounted) return;
-    AlarmService.instance.playAlarm();
-    // En foreground, el aviso lo da Dialog  audioplayers.
-    // En background, la notificación con full-screen intent es quien
-    // despierta el teléfono y suena (stream de alarma).
     final bool isForeground =
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     if (isForeground) {
+      // La notif programada sonaría encima del dialog → la cancelamos
+      // y suena sólo el aviso in-app.
+      NotificationService.instance.cancelAlarm();
       AlarmService.instance.playAlarm();
     }
+    // En background, la notificación con full-screen intent es quien
+    // despierta el teléfono y suena (stream de alarma).
     _showFinishedDialog();
   }
 
@@ -239,7 +241,16 @@ class _SimpleTimerScreenState extends State<SimpleTimerScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Temporizador')),
+      appBar: AppBar(
+        title: const Text('Temporizador'),
+        actions: <Widget>[
+          IconButton(
+            tooltip: 'Tema',
+            icon: const Icon(Icons.palette_outlined),
+            onPressed: () => showThemePickerSheet(context),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),

@@ -36,9 +36,12 @@ class _ChainRunScreenState extends State<ChainRunScreen>
     _chain.removeListener(_onChainChanged);
     _chain.dispose();
     AlarmService.instance.stop();
-    // No cancelamos la notificación en dispose: si la app fue matada,
-    // el AlarmManager sigue disparando. Si el usuario abandonó la cadena
-    // desde la UI, cleanupChain() del botón atrás ya limpió.
+    // El dispose se dispara tanto al abandonar la cadena con el botón
+    // atrás como al cerrar la app. En ambos casos el paso actual ya no
+    // aplica, así que cancelamos notif  foreground service para no
+    // dejar avisos huérfanos.
+    NotificationService.instance.cancelAlarm();
+    AppForegroundService.instance.stop();
     AppPersistence.instance.clearActiveTimer();
     super.dispose();
   }
@@ -192,6 +195,12 @@ class _ChainRunScreenState extends State<ChainRunScreen>
     return ListenableBuilder(
       listenable: Listenable.merge(<Listenable>[_chain, _chain.step]),
       builder: (BuildContext context, Widget? _) {
+        if (_chain.total == 0) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Cadena')),
+            body: const Center(child: Text('Sin pasos')),
+          );
+        }
         return Scaffold(
           appBar: AppBar(
             title: Text('Paso ${_chain.index + 1} de ${_chain.total}'),
@@ -235,6 +244,8 @@ class _ChainRunScreenState extends State<ChainRunScreen>
 
   Widget _buildControls() {
     final bool running = _chain.step.isRunning;
+    final String startLabel =
+        _chain.step.isPaused ? 'Reanudar' : 'Iniciar';
 
     return Row(
       children: <Widget>[
@@ -246,7 +257,7 @@ class _ChainRunScreenState extends State<ChainRunScreen>
             icon: Icon(
               running ? Icons.pause_rounded : Icons.play_arrow_rounded,
             ),
-            label: Text(running ? 'Pausar' : 'Reanudar'),
+            label: Text(running ? 'Pausar' : startLabel),
           ),
         ),
         const SizedBox(width: 12),

@@ -53,6 +53,8 @@ class NotificationService {
 
     await android?.requestNotificationsPermission();
     await android?.requestExactAlarmsPermission();
+    // Android 14+: sin esto fullScreenIntent no despierta la pantalla.
+    await android?.requestFullScreenIntentPermission();
   }
 
   Future<void> scheduleAlarm({
@@ -65,11 +67,21 @@ class NotificationService {
 
     final tz.TZDateTime scheduled = tz.TZDateTime.from(deadline, tz.local);
 
+    final AndroidFlutterLocalNotificationsPlugin? android =
+        _plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+    final bool exactOk =
+        await android?.canScheduleExactNotifications() ?? false;
+    final AndroidScheduleMode mode = exactOk
+        ? AndroidScheduleMode.exactAllowWhileIdle
+        : AndroidScheduleMode.inexactAllowWhileIdle;    
+
     try {
       await _scheduleWithSound(
         scheduled: scheduled,
         description: description,
         sound: const RawResourceAndroidNotificationSound('positivenotification'),
+        mode: mode,
       );
     } on PlatformException catch (e) {
       // El raw no está empaquetado: usamos el sonido de alarma del sistema.
@@ -80,10 +92,14 @@ class NotificationService {
           sound: const UriAndroidNotificationSound(
             'content://settings/system/alarm_alert',
           ),
+          mode: mode,
         );
       } else {
-        rethrow;
+        // No abortamos el arranque del timer por un fallo de agenda.
+        debugPrint('scheduleAlarm falló: ${e.code} ${e.message}');
       }
+    } catch (e) {
+      debugPrint('scheduleAlarm falló: $e');
     }
   }
 
@@ -91,6 +107,7 @@ class NotificationService {
     required tz.TZDateTime scheduled,
     required String description,
     required AndroidNotificationSound sound,
+    required AndroidScheduleMode mode,
   }) async {
     final AndroidNotificationDetails android = AndroidNotificationDetails(
       _channelId,
@@ -126,7 +143,7 @@ class NotificationService {
       description,
       scheduled,
       NotificationDetails(android: android),
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      androidScheduleMode: mode,
       uiLocalNotificationDateInterpretation:
           UILocalNotificationDateInterpretation.absoluteTime,
       payload: 'alarm',

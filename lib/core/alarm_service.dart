@@ -32,7 +32,7 @@ class AlarmService {
     }
   }
 
-  Future<void> playAlarm({int pulses = 3}) async {
+  Future<void> playAlarm({int pulses = 10}) async {
     if (_playing) return;
     _playing = true;
     _cancelled = false;

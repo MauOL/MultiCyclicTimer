@@ -3,6 +3,7 @@ import '../core/app_persistence.dart';
 import '../core/time_format.dart';
 import '../state/chain_store.dart';
 import '../widgets/duration_picker_sheet.dart';
+import '../widgets/theme_picker_sheet.dart';
 import 'chain_run_screen.dart';
 
 class ChainEditorScreen extends StatefulWidget {
@@ -24,7 +25,9 @@ class _ChainEditorScreenState extends State<ChainEditorScreen> {
     final PersistedTimerState? state =
         AppPersistence.instance.loadActiveTimer();
     if (state == null || state.kind != 'chain') return;
-    if (!state.isExpired) return;
+    final bool expired = state.isExpired;
+    final bool paused = state.pausedRemaining != null;
+    if (!expired && !paused) return;
     if (!mounted) return;
     await showDialog<void>(
       context: context,
@@ -35,7 +38,11 @@ class _ChainEditorScreenState extends State<ChainEditorScreen> {
             size: 36,
             color: Theme.of(ctx).colorScheme.primary,
           ),
-          title: const Text('Cadena terminada'),
+          title: Text(expired
+                ? 'El paso ${state.index + 1} de ${state.steps.length} '
+                    'terminó mientras la app estaba cerrada.'
+                : 'La cadena quedó pausada en el paso '
+                    '${state.index + 1} de ${state.steps.length}.',),
           content: Text(
             'El paso ${state.index + 1} de ${state.steps.length} '
             'terminó mientras la app estaba cerrada.',
@@ -76,6 +83,11 @@ class _ChainEditorScreenState extends State<ChainEditorScreen> {
       appBar: AppBar(
         title: const Text('Timers encadenados'),
         actions: <Widget>[
+          IconButton(
+            tooltip: 'Tema',
+            icon: const Icon(Icons.palette_outlined),
+            onPressed: () => showThemePickerSheet(context),
+          ),
           ListenableBuilder(
             listenable: ChainStore.instance,
             builder: (BuildContext context, Widget? _) {
